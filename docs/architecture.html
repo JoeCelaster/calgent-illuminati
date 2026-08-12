@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calgent Insights — Agent Architecture</title>
+<style>
+  @page { size: A4; margin: 18mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0; color: #1a1a18; background: #fff;
+    font: 10.5pt/1.5 "Segoe UI", -apple-system, ui-sans-serif, Roboto, sans-serif;
+  }
+  h1 { font-size: 22pt; margin: 0 0 4pt; letter-spacing: -0.02em; font-weight: 650; }
+  h2 {
+    font-size: 13pt; margin: 20pt 0 7pt; letter-spacing: -0.01em; font-weight: 650;
+    padding-bottom: 4pt; border-bottom: 1.5px solid #1a1a18;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 10.5pt; margin: 13pt 0 4pt; font-weight: 650; page-break-after: avoid; }
+  table, pre { page-break-inside: avoid; }
+  p { margin: 0 0 8pt; }
+  .lede { font-size: 11.5pt; color: #44413c; margin-bottom: 4pt; }
+  .meta { color: #8a867f; font-size: 8.5pt; margin-bottom: 18pt; }
+  code, .mono { font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-size: 8.8pt; }
+  code { background: #f2f1ee; padding: 0.5pt 3pt; border-radius: 3px; }
+  pre {
+    background: #f7f7f5; border: 1px solid #e3e1dc; border-left: 2.5px solid #1f6feb;
+    border-radius: 4px; padding: 8pt 10pt; margin: 8pt 0; overflow: hidden;
+    font-family: "JetBrains Mono", Consolas, monospace; font-size: 8.2pt; line-height: 1.45;
+    white-space: pre-wrap; color: #33302b;
+  }
+  ul { margin: 0 0 8pt; padding-left: 15pt; }
+  li { margin-bottom: 3.5pt; }
+  table { border-collapse: collapse; width: 100%; margin: 8pt 0 10pt; font-size: 9pt; }
+  th, td { text-align: left; padding: 5pt 8pt 5pt 0; border-bottom: 1px solid #e3e1dc; vertical-align: top; }
+  th { font-size: 7.8pt; text-transform: uppercase; letter-spacing: .06em; color: #8a867f; border-bottom: 1.5px solid #1a1a18; }
+  .fig { margin: 12pt 0 14pt; page-break-inside: avoid; }
+  .fig svg { width: 100%; height: auto; display: block; }
+  .caption { font-size: 8.5pt; color: #8a867f; margin-top: 5pt; }
+  .caption b { color: #55524d; font-weight: 600; }
+  .callout {
+    border: 1px solid #e3e1dc; border-left: 2.5px solid #9a6a00; background: #fdfaf3;
+    padding: 8pt 11pt; margin: 10pt 0; border-radius: 4px; page-break-inside: avoid;
+  }
+  .callout h3 { margin-top: 0; color: #7a5400; }
+  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+  .page-break { page-break-before: always; }
+  .avoid-break { page-break-inside: avoid; }
+  .cols { display: flex; gap: 16pt; }
+  .cols > div { flex: 1; }
+  .tag {
+    display: inline-block; font-size: 7.5pt; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; padding: 1.5pt 5pt; border-radius: 3px;
+    background: #eef4ff; color: #1a4c9e; border: 1px solid #d3e2fb;
+  }
+  .tag.det { background: #edf7f1; color: #1a6b48; border-color: #cfe8db; }
+  footer { margin-top: 18pt; padding-top: 8pt; border-top: 1px solid #e3e1dc; color: #8a867f; font-size: 8pt; }
+</style>
+</head>
+<body>
+
+<h1>Agent Architecture</h1>
+<p class="lede">Calgent Insights — conversational analytics over a QSR transaction dataset.</p>
+<p class="meta">How a plain-English question becomes a grounded answer, a chart and a recommendation.</p>
+
+<h2>The problem this shape solves</h2>
+
+<p>A regional manager asks <i>“which stores declined last quarter and why?”</i> and needs a
+number they can act on. The obvious approach — hand the spreadsheet to a language model and
+ask — fails in a way that is hard to detect: the model returns figures that look right.
+Nobody can tell a hallucinated total from a real one by reading it.</p>
+
+<p>So the architecture is organised around one rule: <b>the model decides what to compute;
+code computes it.</b> Every number in the final answer traces back to a row returned by SQL
+that was run against SQLite. The pipeline splits into five stages so that each decision is
+small enough to be made reliably, and each result is typed at the boundary so a malformed
+response fails where it happens rather than three stages later.</p>
+
+<div class="fig">
+<svg viewBox="0 0 660 468" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+      <path d="M0,0 L7,3.2 L0,6.4 z" fill="#55524d"/>
+    </marker>
+    <marker id="arw" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+      <path d="M0,0 L7,3.2 L0,6.4 z" fill="#9a6a00"/>
+    </marker>
+  </defs>
+
+  <!-- question -->
+  <rect x="205" y="2" width="250" height="26" rx="13" fill="#1a1a18"/>
+  <text x="330" y="19" fill="#fff" font-size="11" text-anchor="middle" font-weight="600">Question in plain English</text>
+  <line x1="330" y1="28" x2="330" y2="42" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+
+  <!-- stage boxes -->
+  <g font-size="11">
+    <!-- 1 Intent -->
+    <rect x="150" y="44" width="360" height="52" rx="7" fill="#eef4ff" stroke="#b9d2f7" stroke-width="1.2"/>
+    <text x="164" y="63" font-weight="650" fill="#1a1a18">1 · Intent Agent</text>
+    <text x="164" y="79" font-size="9.2" fill="#44413c">Metric, dimensions, time window, comparison type.</text>
+    <text x="164" y="91" font-size="9.2" fill="#44413c">Rejects out-of-scope questions here.</text>
+    <text x="500" y="63" font-size="8" fill="#1a4c9e" text-anchor="end" font-weight="600">LLM</text>
+
+    <line x1="330" y1="96" x2="330" y2="110" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+
+    <!-- 2 Schema -->
+    <rect x="150" y="112" width="360" height="52" rx="7" fill="#eef4ff" stroke="#b9d2f7" stroke-width="1.2"/>
+    <text x="164" y="131" font-weight="650" fill="#1a1a18">2 · Schema Agent</text>
+    <text x="164" y="147" font-size="9.2" fill="#44413c">Business words → real columns, via the Glossary.</text>
+    <text x="164" y="159" font-size="9.2" fill="#44413c">Narrows 60 columns to the 6 that matter.</text>
+    <text x="500" y="131" font-size="8" fill="#1a4c9e" text-anchor="end" font-weight="600">LLM</text>
+
+    <line x1="330" y1="164" x2="330" y2="178" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+
+    <!-- 3 Query -->
+    <rect x="150" y="180" width="360" height="60" rx="7" fill="#eef4ff" stroke="#b9d2f7" stroke-width="1.2"/>
+    <text x="164" y="199" font-weight="650" fill="#1a1a18">3 · Query Agent</text>
+    <text x="164" y="215" font-size="9.2" fill="#44413c">Writes SQL. Validated, then executed read-only.</text>
+    <text x="164" y="227" font-size="9.2" fill="#44413c">On error, retries with the database's own message.</text>
+    <text x="500" y="199" font-size="8" fill="#1a4c9e" text-anchor="end" font-weight="600">LLM</text>
+
+    <!-- retry arrow -->
+    <path d="M150,222 C120,222 120,196 150,196" fill="none" stroke="#9a6a00" stroke-width="1.2" marker-end="url(#arw)"/>
+    <text x="116" y="212" font-size="8" fill="#9a6a00" text-anchor="end">retry ×3</text>
+
+    <line x1="330" y1="240" x2="330" y2="254" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+
+    <!-- SQLite -->
+    <rect x="240" y="256" width="180" height="30" rx="7" fill="#f7f7f5" stroke="#55524d" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <text x="330" y="275" font-size="10" text-anchor="middle" font-weight="600" fill="#33302b">SQLite · read-only</text>
+
+    <line x1="330" y1="286" x2="330" y2="300" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+
+    <!-- 4 Analysis -->
+    <rect x="150" y="302" width="360" height="52" rx="7" fill="#edf7f1" stroke="#bfe0cf" stroke-width="1.2"/>
+    <text x="164" y="321" font-weight="650" fill="#1a1a18">4 · Analysis Agent</text>
+    <text x="164" y="337" font-size="9.2" fill="#44413c">Growth, share, ranking, outliers — in Python.</text>
+    <text x="164" y="349" font-size="9.2" fill="#44413c">Emits findings: a sentence plus the number behind it.</text>
+    <text x="500" y="321" font-size="8" fill="#1a6b48" text-anchor="end" font-weight="600">NO LLM</text>
+
+    <line x1="330" y1="354" x2="330" y2="368" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+
+    <!-- 5 Insight -->
+    <rect x="150" y="370" width="360" height="52" rx="7" fill="#eef4ff" stroke="#b9d2f7" stroke-width="1.2"/>
+    <text x="164" y="389" font-weight="650" fill="#1a1a18">5 · Insight Agent</text>
+    <text x="164" y="405" font-size="9.2" fill="#44413c">Narrative + recommendations from computed figures.</text>
+    <text x="164" y="417" font-size="9.2" fill="#44413c">Chart form chosen by the data's shape.</text>
+    <text x="500" y="389" font-size="8" fill="#1a4c9e" text-anchor="end" font-weight="600">LLM</text>
+  </g>
+
+  <line x1="330" y1="422" x2="330" y2="436" stroke="#55524d" stroke-width="1.3" marker-end="url(#ar)"/>
+  <rect x="175" y="438" width="310" height="26" rx="13" fill="#1a1a18"/>
+  <text x="330" y="455" fill="#fff" font-size="11" text-anchor="middle" font-weight="600">Answer · chart · recommendations · the SQL</text>
+
+  <!-- early exit -->
+  <path d="M510,70 C580,70 590,300 590,451 L500,451" fill="none" stroke="#9a6a00" stroke-width="1.2"
+        stroke-dasharray="4 3" marker-end="url(#arw)"/>
+  <text x="596" y="250" font-size="8.5" fill="#9a6a00" transform="rotate(90 596 250)" text-anchor="middle">early exit — out of scope</text>
+</svg>
+<p class="caption"><b>Figure 1.</b> The pipeline. Four stages consult the model; the one that
+produces numbers deliberately does not. An unanswerable question leaves at stage 1 rather than
+becoming confident nonsense at stage 5.</p>
+</div>
+
+<h2>Why the arithmetic stage has no model in it</h2>
+
+<p>This is the load-bearing decision. Ask a language model for a growth rate and it returns a
+plausible figure; the error is invisible to the person reading it, and it is the figure they
+will act on. So the Analysis Agent is plain Python. It computes period-over-period change,
+share of total, rankings, concentration and outliers from the result set, and returns each as
+a <span class="mono">Finding</span> carrying both a sentence and the underlying number.</p>
+
+<p>The model still decides <i>which</i> analysis fits the question — that is a judgement, and it
+is good at judgements. It simply never performs the calculation.</p>
+
+<div class="callout">
+<h3>A concrete case: weekends look worse than they are</h3>
+<p>Weekdays out-earn weekends on this dataset — ₹9,231,212 against ₹4,380,818, a 2.1× gap.
+Read the totals alone and the conclusion is that weekends underperform. It is backwards:
+the year holds <b>261 weekdays and 104 weekend days</b>. Per trading day, weekends are ahead.</p>
+<p>The analysis layer detects the 2.5× group-size imbalance and attaches it as a caveat, and
+the Insight Agent is instructed to respect caveats rather than draw the conclusion they warn
+against. The delivered answer says the comparison is not like-for-like — the trap is closed by
+code, not by hoping the model notices.</p>
+</div>
+
+<h2>The five agents</h2>
+
+<table>
+<thead><tr><th style="width:20%">Agent</th><th style="width:22%">Output contract</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr>
+  <td><b>Intent</b> <span class="tag">LLM</span></td>
+  <td class="mono">Intent</td>
+  <td>Parses the question into metric, dimensions, filters, time range and comparison type.
+      Resolves “last quarter” against the dataset’s window — <b>2025-08-01 to 2026-07-31</b> —
+      never against today’s date, or every relative question silently returns nothing. Sets
+      <span class="mono">answerable=false</span> with a helpful refusal when the data cannot answer.</td>
+</tr>
+<tr>
+  <td><b>Schema</b> <span class="tag">LLM</span></td>
+  <td class="mono">SchemaSelection</td>
+  <td>Picks the minimal set of tables and the join path, grounded in the workbook Glossary so
+      business phrasing maps onto real columns. Selections are checked against the catalog, so a
+      hallucinated table never reaches the SQL writer.</td>
+</tr>
+<tr>
+  <td><b>Query</b> <span class="tag">LLM</span></td>
+  <td class="mono">SQLDraft</td>
+  <td>Generates SQL against the narrowed schema, then validates and executes it. A failure is
+      returned to the model as feedback and retried, up to three attempts.</td>
+</tr>
+<tr>
+  <td><b>Analysis</b> <span class="tag det">Deterministic</span></td>
+  <td class="mono">AnalysisResult</td>
+  <td>Computes the findings and the caveats. No model call at all.</td>
+</tr>
+<tr>
+  <td><b>Insight</b> <span class="tag">LLM</span></td>
+  <td class="mono">Insight</td>
+  <td>Writes the headline, the explanation and 2–3 recommendations, using only figures it was
+      handed. Chooses a chart form; the chart tool overrides that choice when the data will not
+      support it.</td>
+</tr>
+</tbody>
+</table>
+
+<p>Each contract is a Pydantic model bound to the model call, so a malformed response is caught
+at the boundary it occurs at rather than propagating downstream as a confusing failure.</p>
+
+<h2>The tools layer</h2>
+
+<p>Agents do not touch the database directly. Four tools sit between them and the data, each
+usable and testable without a model in the loop — which is what makes the system verifiable
+offline. The repository’s <span class="mono">tests/check_tools.py</span> exercises all four with
+54 assertions and no LLM.</p>
+
+<table>
+<thead><tr><th style="width:22%">Tool</th><th>What it provides</th></tr></thead>
+<tbody>
+<tr><td class="mono">schema_tool</td><td>The catalog: tables, columns, business descriptions, legal values for
+  categorical columns, and the dataset’s real chronology. Built once at import time and cached.</td></tr>
+<tr><td class="mono">sql_tool</td><td>Validation and guarded execution of agent-written SQL.</td></tr>
+<tr><td class="mono">analytics_tool</td><td>The arithmetic — totals, change, share, ranking, concentration, outliers,
+  and the group-size guard.</td></tr>
+<tr><td class="mono">chart_tool</td><td>Chart-form selection and spec construction. The backend chooses the form;
+  the frontend owns pixels.</td></tr>
+</tbody>
+</table>
+
+<h3>Four independent guards on generated SQL</h3>
+
+<p>Agent-written SQL is untrusted input. No single check is trusted to be sufficient:</p>
+
+<div class="fig">
+<svg viewBox="0 0 660 122" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+  <g font-size="9.4">
+    <rect x="0" y="6" width="156" height="58" rx="6" fill="#f7f7f5" stroke="#c9c6c0"/>
+    <text x="12" y="25" font-weight="650" font-size="10">1 · Read-only handle</text>
+    <text x="12" y="41" fill="#44413c">The OS rejects any write,</text>
+    <text x="12" y="53" fill="#44413c">whatever the statement says.</text>
+
+    <rect x="168" y="6" width="156" height="58" rx="6" fill="#f7f7f5" stroke="#c9c6c0"/>
+    <text x="180" y="25" font-weight="650" font-size="10">2 · SQLite authorizer</text>
+    <text x="180" y="41" fill="#44413c">Engine permits SELECT/READ</text>
+    <text x="180" y="53" fill="#44413c">only — parsed, not matched.</text>
+
+    <rect x="336" y="6" width="156" height="58" rx="6" fill="#f7f7f5" stroke="#c9c6c0"/>
+    <text x="348" y="25" font-weight="650" font-size="10">3 · Statement checks</text>
+    <text x="348" y="41" fill="#44413c">One statement, must be a</text>
+    <text x="348" y="53" fill="#44413c">SELECT, tables must exist.</text>
+
+    <rect x="504" y="6" width="156" height="58" rx="6" fill="#f7f7f5" stroke="#c9c6c0"/>
+    <text x="516" y="25" font-weight="650" font-size="10">4 · Progress handler</text>
+    <text x="516" y="41" fill="#44413c">Aborts a runaway query at</text>
+    <text x="516" y="53" fill="#44413c">the timeout.</text>
+
+    <text x="0" y="86" font-size="9" fill="#55524d">Layer 3 runs first — not because it is the strongest, but because it is the only one that produces a</text>
+    <text x="0" y="99" font-size="9" fill="#55524d">message an agent can act on. “Unknown table: sales. Available tables are…” is a usable retry prompt;</text>
+    <text x="0" y="112" font-size="9" fill="#55524d">“not authorized” is not. Row limits are enforced by fetching lazily, never by rewriting the SQL.</text>
+  </g>
+</svg>
+<p class="caption"><b>Figure 2.</b> Defence in depth around generated SQL. Each layer is
+independent, so no single mistake is fatal.</p>
+</div>
+
+<h2>Orchestration</h2>
+
+<p>The five stages are wired as a LangGraph state graph. One typed state object is threaded
+through every node, so any stage can read everything upstream of it — which is what makes the
+retry loop, the early exit and the trace possible. After each stage a conditional edge checks
+for an error and short-circuits to the end.</p>
+
+<div class="fig">
+<svg viewBox="0 0 660 168" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">
+  <defs>
+    <marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+      <path d="M0,0 L7,3.2 L0,6.4 z" fill="#55524d"/>
+    </marker>
+    <marker id="ar3" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+      <path d="M0,0 L7,3.2 L0,6.4 z" fill="#9a6a00"/>
+    </marker>
+  </defs>
+  <g font-size="9.2">
+    <rect x="0" y="30" width="96" height="34" rx="6" fill="#eef4ff" stroke="#b9d2f7"/>
+    <text x="48" y="51" text-anchor="middle" font-weight="600">intent</text>
+    <rect x="118" y="30" width="96" height="34" rx="6" fill="#eef4ff" stroke="#b9d2f7"/>
+    <text x="166" y="51" text-anchor="middle" font-weight="600">schema</text>
+    <rect x="236" y="30" width="96" height="34" rx="6" fill="#eef4ff" stroke="#b9d2f7"/>
+    <text x="284" y="51" text-anchor="middle" font-weight="600">query</text>
+    <rect x="354" y="30" width="96" height="34" rx="6" fill="#edf7f1" stroke="#bfe0cf"/>
+    <text x="402" y="51" text-anchor="middle" font-weight="600">analysis</text>
+    <rect x="472" y="30" width="96" height="34" rx="6" fill="#eef4ff" stroke="#b9d2f7"/>
+    <text x="520" y="51" text-anchor="middle" font-weight="600">insight</text>
+    <rect x="590" y="30" width="70" height="34" rx="6" fill="#1a1a18"/>
+    <text x="625" y="51" text-anchor="middle" font-weight="600" fill="#fff">END</text>
+
+    <line x1="96" y1="47" x2="114" y2="47" stroke="#55524d" stroke-width="1.2" marker-end="url(#ar2)"/>
+    <line x1="214" y1="47" x2="232" y2="47" stroke="#55524d" stroke-width="1.2" marker-end="url(#ar2)"/>
+    <line x1="332" y1="47" x2="350" y2="47" stroke="#55524d" stroke-width="1.2" marker-end="url(#ar2)"/>
+    <line x1="450" y1="47" x2="468" y2="47" stroke="#55524d" stroke-width="1.2" marker-end="url(#ar2)"/>
+    <line x1="568" y1="47" x2="586" y2="47" stroke="#55524d" stroke-width="1.2" marker-end="url(#ar2)"/>
+
+    <!-- error edges -->
+    <path d="M48,64 L48,104 L620,104 L620,66" fill="none" stroke="#9a6a00" stroke-width="1.1" stroke-dasharray="4 3" marker-end="url(#ar3)"/>
+    <path d="M166,64 L166,92" fill="none" stroke="#9a6a00" stroke-width="1.1" stroke-dasharray="4 3"/>
+    <path d="M284,64 L284,92" fill="none" stroke="#9a6a00" stroke-width="1.1" stroke-dasharray="4 3"/>
+    <path d="M402,64 L402,92" fill="none" stroke="#9a6a00" stroke-width="1.1" stroke-dasharray="4 3"/>
+    <path d="M166,92 L166,104 M284,92 L284,104 M402,92 L402,104" stroke="#9a6a00" stroke-width="1.1" stroke-dasharray="4 3"/>
+    <text x="330" y="128" font-size="9" fill="#9a6a00" text-anchor="middle">if any node sets `error`, stop here — the user gets the reason, not a stack trace</text>
+
+    <text x="0" y="18" font-size="9.6" font-weight="650">AnalyticsState</text>
+    <text x="86" y="18" font-size="9" fill="#55524d">question · intent · selection · result · analysis · insight · charts · sql_attempts · error · trace</text>
+
+    <text x="284" y="158" font-size="9" fill="#55524d" text-anchor="middle">the query retry loop lives inside its node, where it holds the database error</text>
+  </g>
+</svg>
+<p class="caption"><b>Figure 3.</b> The state graph. Linear by design; the branching is
+entirely about stopping early.</p>
+</div>
+
+<h2>A request, end to end</h2>
+
+<p>“How does weekend revenue compare to weekdays?” — the trace the system actually produced:</p>
+
+<pre>intent:   comparison over Full dataset window — Compare total revenue generated on
+          weekends versus weekdays from August 1, 2025 through July 31, 2026.
+schema:   orders, calendar
+query:    2 rows in 23ms (attempt 1)
+analysis: 5 findings computed
+insight:  stat, bar</pre>
+
+<p>The answer that reached the user:</p>
+
+<pre>Weekdays contributed 67.8% of the ₹13,612,030 total revenue, with a reported total
+2.1x the weekend amount. However, the comparison is not like-for-like: the data
+includes 261 weekdays versus 104 weekend days, so the gap reflects group size as
+much as revenue performance.</pre>
+
+<p>Every figure there — the 67.8%, the total, the 2.1×, the day counts — was computed in
+Python from rows SQL returned. The model’s contribution is the sentence structure and the
+judgement that the caveat mattered enough to lead with.</p>
+
+<h2>What the interface returns</h2>
+
+<p><span class="mono">POST /api/ask</span> answers with the narrative, the chart specifications,
+the recommendations, the computed findings, the caveats, and <b>the SQL that produced them</b>.
+A question that cannot be answered is a normal 200 response carrying a reason — an analytics
+tool declining to answer is an outcome, not an HTTP error.</p>
+
+<p>Shipping the SQL matters. The business user will not read it. It is how anyone checking the
+system confirms it is not making things up, and it is the first thing to look at when an answer
+looks wrong. The UI keeps it behind a collapsed <i>“how this was calculated”</i> panel alongside
+the agent trace and every computed finding.</p>
+
+<h3>Charts are specifications, not images</h3>
+
+<p>The backend emits a renderer-agnostic spec — form, axes, series, data, formatting — and the
+browser draws it. Form follows the data’s job rather than defaulting to a bar chart: a single
+row becomes a stat tile rather than a one-bar chart, two categorical dimensions become a stacked
+bar or a heatmap depending on their cardinality, values that cross zero become a diverging bar,
+and more categories than a reader can distinguish become a table. Named periods keep their real
+chronology — this dataset’s months run <span class="mono">Aug…Jul</span>, and ordering them
+alphabetically or January-first would reverse the very trend the chart exists to show.</p>
+
+<footer>
+Calgent Insights · agent architecture · generated from <span class="mono">docs/architecture.html</span>
+</footer>
+
+</body>
+</html>

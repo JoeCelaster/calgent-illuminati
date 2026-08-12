@@ -37,7 +37,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="QuickBite Insights",
+    title="Calgent Insights",
     description="Ask questions about QSR performance in plain English.",
     version="1.0.0",
     lifespan=lifespan,
