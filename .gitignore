@@ -10,8 +10,12 @@ venv/
 .env.*
 !.env.example
 
-# Generated database — rebuild with: python -m app.database.importer
-backend/data/
+# Generated database. Normally rebuilt with: python -m app.database.importer
+# The built database IS committed: it is read-only at runtime, derived from a
+# workbook that never changes, and serverless hosts give the app a read-only
+# filesystem where it cannot be built on demand.
+backend/data/*
+!backend/data/qsr.db
 
 # Tooling
 .pytest_cache/
