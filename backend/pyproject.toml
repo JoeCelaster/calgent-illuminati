@@ -1,19 +1,18 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "Conversational analytics over a QSR transaction dataset"
 readme = "README.md"
 authors = [
     { email = "joecelaster2006@gmail.com" }
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.141.1",
     "langchain>=1.3.15",
     "langchain-openai>=1.4.3",
     "langgraph>=1.2.11",
     "loguru>=0.7.3",
-    "matplotlib>=3.11.1",
     "openpyxl>=3.1.5",
     "pandas>=3.0.5",
     "pydantic>=2.13.4",
@@ -21,9 +20,8 @@ dependencies = [
     "uvicorn>=0.52.1",
 ]
 
-[project.scripts]
-backend = "backend:main"
-
-[build-system]
-requires = ["uv_build>=0.12.3,<0.13.0"]
-build-backend = "uv_build"
+# The application is run, not installed — the code lives in app/, not in a
+# src/backend/ package. Declaring it virtual stops `uv sync` from trying to
+# build a wheel out of it, which is what fails on a deploy host.
+[tool.uv]
+package = false
