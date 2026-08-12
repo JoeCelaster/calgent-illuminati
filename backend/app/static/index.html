@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuickBite Insights</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --surface: #fff; --ink: #1a1a18; --ink-2: #55524d;
+    --muted: #8a867f; --line: #e3e1dc; --accent: #1f6feb; --ok: #1a7f5a;
+    --warn: #9a6a00; --radius: 12px;
+    --s1:#1f6feb; --s2:#e07a1f; --s3:#0f8b8d; --s4:#8250df; --s5:#c2185b; --s6:#5d6b7a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#16171a; --surface:#1e2024; --ink:#f0efec; --ink-2:#bdb9b2;
+      --muted:#8b8880; --line:#32353b; --accent:#6ea8ff; --ok:#4cc38a; --warn:#e0a020;
+      --s1:#6ea8ff; --s2:#f0913a; --s3:#3fb6b8; --s4:#b18cf5; --s5:#f06592; --s6:#95a1b0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { margin-bottom: 24px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 14px; }
+  form { display: flex; gap: 8px; margin: 20px 0 12px; }
+  input[type=text] {
+    flex: 1; padding: 13px 15px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--surface); color: var(--ink); font-size: 15px; font-family: inherit;
+  }
+  input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  button {
+    padding: 13px 20px; border: 0; border-radius: var(--radius); background: var(--accent);
+    color: #fff; font-size: 15px; font-weight: 550; cursor: pointer; font-family: inherit;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 28px; }
+  .chip {
+    padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+    color: var(--ink-2); font-size: 13px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px; margin-bottom: 16px;
+  }
+  .headline { font-size: 19px; font-weight: 600; line-height: 1.4; margin-bottom: 10px; letter-spacing: -0.01em; }
+  .answer { color: var(--ink-2); }
+  .card h3 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .07em;
+    color: var(--muted); margin: 0 0 12px; font-weight: 600;
+  }
+  ul.recs { margin: 0; padding-left: 18px; }
+  ul.recs li { margin-bottom: 8px; color: var(--ink-2); }
+  .chart-title { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+  .chart-sub { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .stat-value { font-size: 42px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+  .stat-label { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .kpis { display: flex; flex-wrap: wrap; gap: 28px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  details { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  pre {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+    overflow-x: auto; font-size: 12.5px; margin: 12px 0 0; color: var(--ink-2);
+  }
+  .trace { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; padding-left: 16px; }
+  .note { color: var(--warn); font-size: 13px; margin-top: 10px; }
+  .error { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+  .spinner { color: var(--muted); font-size: 14px; padding: 8px 2px; }
+  svg text { font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>QuickBite Insights</h1>
+    <div class="sub" id="coverage">Ask about stores, products, promotions or channels — in plain English.</div>
+  </header>
+
+  <form id="form">
+    <input type="text" id="q" placeholder="Which stores declined last quarter and why?" autocomplete="off" autofocus>
+    <button type="submit" id="go">Ask</button>
+  </form>
+
+  <div class="chips" id="chips"></div>
+  <div id="out"></div>
+</div>
+
+<script>
+const SERIES = ['--s1','--s2','--s3','--s4','--s5','--s6'].map(v =>
+  getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+const MUTED = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
+const LINE  = getComputedStyle(document.documentElement).getPropertyValue('--line').trim();
+const INK2  = getComputedStyle(document.documentElement).getPropertyValue('--ink-2').trim();
+
+const SAMPLES = [
+  'Which stores declined recently and why?',
+  'How does weekend revenue compare to weekdays?',
+  'Which channel drives the most revenue?',
+  'How did the festive periods affect sales?',
+  'Which product categories perform best?',
+  'Are our promotions actually working?'
+];
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function fmt(v, kind) {
+  if (v == null || isNaN(v)) return '—';
+  if (kind === 'percent') return (Math.round(v * 10) / 10).toLocaleString('en-IN') + '%';
+  if (kind === 'currency') {
+    const a = Math.abs(v);
+    if (a >= 1e7) return '₹' + (v / 1e7).toFixed(2) + ' Cr';
+    if (a >= 1e5) return '₹' + (v / 1e5).toFixed(2) + ' L';
+    return '₹' + Math.round(v).toLocaleString('en-IN');
+  }
+  return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-IN')
+       : (Math.round(v * 100) / 100).toLocaleString('en-IN');
+}
+
+const W = 820, H = 300, PAD = { t: 14, r: 18, b: 34, l: 62 };
+const iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
+const svg = inner => `<div class="scroll"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img">${inner}</svg></div>`;
+const txt = (x, y, s, o = {}) =>
+  `<text x="${x}" y="${y}" fill="${o.fill || MUTED}" font-size="${o.size || 11}"
+     text-anchor="${o.anchor || 'start'}" ${o.weight ? `font-weight="${o.weight}"` : ''}>${esc(s)}</text>`;
+const gridline = y => `<line x1="${PAD.l}" y1="${y}" x2="${W - PAD.r}" y2="${y}" stroke="${LINE}" stroke-width="1"/>`;
+
+function yScale(min, max) {
+  if (min === max) { max = max || 1; min = Math.min(0, min); }
+  const pad = (max - min) * 0.08;
+  const lo = min < 0 ? min - pad : 0, hi = max + pad;
+  return v => PAD.t + ih - ((v - lo) / (hi - lo)) * ih;
+}
+function axisY(scale, min, max, kind) {
+  const lo = Math.min(0, min), hi = max;
+  return [0, .25, .5, .75, 1].map(t => {
+    const v = lo + (hi - lo) * t, y = scale(v);
+    return gridline(y) + txt(PAD.l - 8, y + 3.5, fmt(v, kind), { anchor: 'end' });
+  }).join('');
+}
+function xLabels(items, band) {
+  const step = Math.ceil(items.length / 14);
+  return items.map((label, i) => i % step ? '' :
+    txt(PAD.l + band * (i + .5), H - PAD.b + 16, label, { anchor: 'middle' })).join('');
+}
+
+function chartSVG(c) {
+  const keys = (c.series || []).map(s => s.key);
+  const kind = c.value_format;
+  const rows = c.data || [];
+  const hi = new Set((c.highlight || []).map(String));
+
+  if (c.type === 'line' || c.type === 'area') {
+    const vals = rows.flatMap(r => keys.map(k => +r[k] || 0));
+    const min = Math.min(0, ...vals), max = Math.max(...vals, 0);
+    const y = yScale(min, max), band = iw / Math.max(rows.length - 1, 1);
+    const px = i => PAD.l + band * i;
+    let body = axisY(y, min, max, kind);
+    keys.forEach((k, si) => {
+      const col = SERIES[si % SERIES.length];
+      const pts = rows.map((r, i) => `${px(i)},${y(+r[k] || 0)}`).join(' ');
+      if (c.type === 'area')
+        body += `<polygon points="${px(0)},${y(Math.min(0,min))} ${pts} ${px(rows.length-1)},${y(Math.min(0,min))}"
+                  fill="${col}" opacity=".13"/>`;
+      body += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2"
+                 stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (rows.length <= 40) body += rows.map((r, i) =>
+        `<circle cx="${px(i)}" cy="${y(+r[k] || 0)}" r="3" fill="${col}"><title>${esc(r[c.x])}: ${fmt(+r[k], kind)}</title></circle>`).join('');
+    });
+    const step = Math.ceil(rows.length / 12);
+    body += rows.map((r, i) => i % step ? '' :
+      txt(px(i), H - PAD.b + 16, r[c.x], { anchor: 'middle' })).join('');
+    return svg(body);
+  }
+
+  if (c.type === 'bar' || c.type === 'diverging_bar') {
+    const k = keys[0], vals = rows.map(r => +r[k] || 0);
+    const min = Math.min(0, ...vals), max = Math.max(...vals, 0);
+    if (c.orientation === 'horizontal') {
+      const band = ih / rows.length, bw = Math.min(band * .62, 26);
+      const span = Math.max(Math.abs(min), Math.abs(max)) || 1;
+      const zero = min < 0 ? PAD.l + iw / 2 : PAD.l;
+      const scale = v => (v / span) * (min < 0 ? iw / 2 : iw);
+      return svg(rows.map((r, i) => {
+        const v = +r[k] || 0, len = Math.abs(scale(v)), yy = PAD.t + band * i + (band - bw) / 2;
+        const x0 = v < 0 ? zero - len : zero;
+        const on = hi.has(String(r[c.x])) || !hi.size;
+        const col = v < 0 && c.type === 'diverging_bar' ? SERIES[1] : SERIES[0];
+        return `<rect x="${x0}" y="${yy}" width="${Math.max(len,1)}" height="${bw}" rx="4"
+                  fill="${col}" opacity="${on ? 1 : .32}"><title>${esc(r[c.x])}: ${fmt(v,kind)}</title></rect>`
+          + txt(PAD.l - 8, yy + bw / 2 + 4, String(r[c.x]).slice(0, 22), { anchor: 'end', fill: INK2 })
+          + txt(x0 + len + 6, yy + bw / 2 + 4, fmt(v, kind), { fill: MUTED });
+      }).join('') + (min < 0 ? `<line x1="${zero}" y1="${PAD.t}" x2="${zero}" y2="${PAD.t+ih}" stroke="${LINE}"/>` : ''));
+    }
+    const y = yScale(min, max), band = iw / rows.length, bw = Math.min(band * .6, 54);
+    return svg(axisY(y, min, max, kind) + rows.map((r, i) => {
+      const v = +r[k] || 0, y0 = y(v), yz = y(0);
+      const on = hi.has(String(r[c.x])) || !hi.size;
+      const col = v < 0 && c.type === 'diverging_bar' ? SERIES[1] : SERIES[0];
+      return `<rect x="${PAD.l + band*i + (band-bw)/2}" y="${Math.min(y0,yz)}" width="${bw}"
+                height="${Math.max(Math.abs(yz-y0),1)}" rx="4" fill="${col}" opacity="${on?1:.32}">
+                <title>${esc(r[c.x])}: ${fmt(v,kind)}</title></rect>`;
+    }).join('') + xLabels(rows.map(r => String(r[c.x]).slice(0, 14)), band));
+  }
+
+  if (c.type === 'stacked_bar') {
+    const totals = rows.map(r => keys.reduce((s, k) => s + (+r[k] || 0), 0));
+    const y = yScale(0, Math.max(...totals, 0)), band = iw / rows.length, bw = Math.min(band * .6, 54);
+    return svg(axisY(y, 0, Math.max(...totals, 0), kind) + rows.map((r, i) => {
+      let acc = 0;
+      return keys.map((k, si) => {
+        const v = +r[k] || 0, y0 = y(acc + v), y1 = y(acc); acc += v;
+        return `<rect x="${PAD.l + band*i + (band-bw)/2}" y="${y0}" width="${bw}"
+                  height="${Math.max(y1-y0-2,0)}" rx="3" fill="${SERIES[si%SERIES.length]}">
+                  <title>${esc(r[c.x])} · ${esc(k)}: ${fmt(v,kind)}</title></rect>`;
+      }).join('');
+    }).join('') + xLabels(rows.map(r => String(r[c.x]).slice(0, 14)), band));
+  }
+
+  if (c.type === 'dumbbell') {
+    const vals = rows.flatMap(r => [+r.start || 0, +r.end || 0]);
+    const min = Math.min(...vals), max = Math.max(...vals);
+    const span = (max - min) || 1, band = ih / rows.length;
+    const x = v => PAD.l + ((v - min) / span) * iw * .92;
+    return svg(rows.map((r, i) => {
+      const yy = PAD.t + band * i + band / 2, a = x(+r.start || 0), b = x(+r.end || 0);
+      const up = (+r.end || 0) >= (+r.start || 0);
+      return `<line x1="${a}" y1="${yy}" x2="${b}" y2="${yy}" stroke="${LINE}" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="${a}" cy="${yy}" r="5" fill="${SERIES[5]}"><title>${esc(r[c.x])} before: ${fmt(+r.start,kind)}</title></circle>
+              <circle cx="${b}" cy="${yy}" r="5.5" fill="${up?SERIES[0]:SERIES[1]}"><title>${esc(r[c.x])} after: ${fmt(+r.end,kind)}</title></circle>`
+        + txt(PAD.l - 8, yy + 4, String(r[c.x]).slice(0, 20), { anchor: 'end', fill: INK2 });
+    }).join(''));
+  }
+
+  if (c.type === 'heatmap') {
+    const xs = [...new Set(rows.map(r => r.x))], ys = [...new Set(rows.map(r => r.y))];
+    const max = Math.max(...rows.map(r => +r.value || 0), 1);
+    const cw = Math.min(iw / xs.length, 90), ch = Math.min(ih / ys.length, 44);
+    return svg(rows.map(r => {
+      const i = xs.indexOf(r.x), j = ys.indexOf(r.y), v = +r.value || 0;
+      return `<rect x="${PAD.l + i*cw + 1}" y="${PAD.t + j*ch + 1}" width="${cw-2}" height="${ch-2}" rx="3"
+                fill="${SERIES[0]}" opacity="${.12 + .88 * (v/max)}">
+                <title>${esc(r.x)} · ${esc(r.y)}: ${fmt(v,kind)}</title></rect>`;
+    }).join('')
+      + ys.map((v, j) => txt(PAD.l - 8, PAD.t + ch*j + ch/2 + 4, String(v).slice(0,16), { anchor: 'end', fill: INK2 })).join('')
+      + xs.map((v, i) => txt(PAD.l + cw*i + cw/2, PAD.t + ch*ys.length + 16, String(v).slice(0,12), { anchor: 'middle' })).join(''));
+  }
+  return '';
+}
+
+function renderChart(c) {
+  const head = `<div class="chart-title">${esc(c.title)}</div>`
+    + (c.subtitle ? `<div class="chart-sub">${esc(c.subtitle)}</div>` : '');
+
+  if (c.type === 'stat') {
+    const d = c.data[0] || {};
+    return `<div class="card">${head}<div class="stat-value">${fmt(d.value, c.value_format)}</div>
+            <div class="stat-label">${esc(d.label || '')}</div></div>`;
+  }
+  if (c.type === 'kpi_row') {
+    return `<div class="card">${head}<div class="kpis">` + c.data.map(d =>
+      `<div><div class="stat-value" style="font-size:30px">${fmt(d.value, d.format)}</div>
+       <div class="stat-label">${esc(d.label)}</div></div>`).join('') + '</div></div>';
+  }
+  if (c.type === 'table') {
+    const cols = (c.series || []).map(s => s.key);
+    return `<div class="card">${head}<div class="scroll"><table><thead><tr>`
+      + cols.map(k => `<th>${esc(k.replace(/_/g,' '))}</th>`).join('')
+      + '</tr></thead><tbody>' + c.data.slice(0, 60).map(r => '<tr>'
+        + cols.map(k => `<td class="${typeof r[k] === 'number' ? 'num' : ''}">${
+            typeof r[k] === 'number' ? fmt(r[k], c.value_format) : esc(r[k])}</td>`).join('')
+        + '</tr>').join('') + '</tbody></table></div></div>';
+  }
+
+  const multi = (c.series || []).length > 1;
+  const legend = multi ? `<div class="legend">` + c.series.map((s, i) =>
+    `<span><span class="swatch" style="background:${SERIES[i % SERIES.length]}"></span>${esc(s.label)}</span>`
+  ).join('') + '</div>' : '';
+  return `<div class="card">${head}${chartSVG(c)}${legend}</div>`;
+}
+
+function render(r) {
+  const out = document.getElementById('out');
+  if (!r.ok) {
+    out.innerHTML = `<div class="card error"><div class="headline">Can't answer that one</div>
+      <div class="answer">${esc(r.error)}</div>
+      ${r.sql ? `<details><summary>Last SQL attempted</summary><pre>${esc(r.sql)}</pre></details>` : ''}</div>`;
+    return;
+  }
+  let html = `<div class="card"><div class="headline">${esc(r.headline)}</div>
+              <div class="answer">${esc(r.answer)}</div>`;
+  html += (r.notes || []).map(n => `<div class="note">⚠ ${esc(n)}</div>`).join('') + '</div>';
+  html += (r.charts || []).map(renderChart).join('');
+
+  if (r.recommendations?.length) {
+    html += `<div class="card"><h3>What to do</h3><ul class="recs">`
+      + r.recommendations.map(x => `<li>${esc(x)}</li>`).join('') + '</ul></div>';
+  }
+  html += `<div class="card"><details><summary>How this was calculated —
+    ${r.row_count} rows, ${Math.round(r.duration_ms)}ms</summary>
+    <pre>${esc(r.sql)}</pre>
+    <ul class="trace">${(r.trace||[]).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${r.findings?.length ? `<ul class="trace">` + r.findings.map(f =>
+       `<li><b>${esc(f.kind)}</b> — ${esc(f.statement)}</li>`).join('') + '</ul>' : ''}
+    </details></div>`;
+  out.innerHTML = html;
+}
+
+async function submit(question) {
+  const out = document.getElementById('out'), go = document.getElementById('go');
+  document.getElementById('q').value = question;
+  out.innerHTML = '<div class="card"><div class="spinner">Reading the data…</div></div>';
+  go.disabled = true;
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    render(await res.json());
+  } catch (e) {
+    out.innerHTML = `<div class="card error"><div class="answer">Could not reach the server: ${esc(e.message)}</div></div>`;
+  } finally {
+    go.disabled = false;
+  }
+}
+
+document.getElementById('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if (q) submit(q);
+});
+
+document.getElementById('chips').innerHTML =
+  SAMPLES.map(s => `<button type="button" class="chip">${esc(s)}</button>`).join('');
+document.getElementById('chips').addEventListener('click', e => {
+  if (e.target.classList.contains('chip')) submit(e.target.textContent);
+});
+
+fetch('/api/health').then(r => r.json()).then(h => {
+  if (h.coverage) document.getElementById('coverage').textContent =
+    `${h.orders.toLocaleString('en-IN')} orders · ${h.coverage} · ask anything about them.`;
+}).catch(() => {});
+</script>
+</body>
+</html>
